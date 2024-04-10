@@ -1,0 +1,19 @@
+{
+    "destinations": [
+      {
+        "name": "Destination 1",
+        "description": "Description of Destination 1.",
+        "popularity": 5,
+        "budget_range": "$$"
+      },
+     
+      {
+        "name": "Destination 2",
+        "description": "Description of Destination 2.",
+        "popularity": 4,
+        "budget_range": "$$$"
+      }
+      
+    ]
+  }
+  
