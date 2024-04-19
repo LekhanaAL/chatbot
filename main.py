@@ -1,7 +1,10 @@
 from chatbot import Chatbot
 
 def main():
-    chatbot = Chatbot()
+    # Load and preprocess the dataset
+    data = load_and_preprocess_data()
+    # Initialize the chatbot with preprocessed data
+    chatbot = Chatbot(data)
     print("Welcome to the Travel Chatbot!")
     while True:
         user_input = input("You: ")

@@ -20,3 +20,24 @@ class Chatbot:
         return response
 
     # Additional methods for loading data, processing queries, etc.
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
+
+
+    def __init__(self, data):
+        self.data = data
+        self.vectorizer = TfidfVectorizer()
+        self.vectorized_data = self.vectorizer.fit_transform(data['Preprocessed Text'])
+
+    def respond(self, user_input):
+        # Preprocess user input
+        preprocessed_input = preprocess_text(user_input)
+        # Vectorize user input
+        vectorized_input = self.vectorizer.transform([preprocessed_input])
+        # Calculate cosine similarity between user input and dataset
+        similarity_scores = cosine_similarity(vectorized_input, self.vectorized_data)
+        # Find index of most similar response
+        max_index = similarity_scores.argmax()
+        # Get corresponding response from dataset
+        response = self.data.iloc[max_index]['Name']
+        return response
