@@ -1,78 +1,64 @@
-# India Travel Chatbot
+# India Travel RAG Chatbot
 
-## Overview
+A retrieval-augmented chatbot that answers questions about tourist places in India, such as "free temples in Karnataka" or "best beaches in Goa", using only a dataset of 325 places. It retrieves the matching places first, then an LLM writes the answer from them and cites them as [1], [2], and so on. Without an API key it still works and returns the retrieved places directly.
 
-The India Travel Chatbot is a simple Flask-based backend application designed to provide travel recommendations for popular destinations in India. It utilizes a basic chatbot logic to process user inputs and generate responses based on predefined keywords related to Indian travel destinations.
+## How it works
 
-## Features
+1. **Data** (`travelbot/data.py`): each row of `data/places.csv` (name, city, state, zone, type, significance, Google rating, entry fee, time needed, best time to visit, weekly off) becomes a document. Loading also cleans the data: it fixes the "Maharastra" misspelling and normalises the "best time" values.
+2. **Hybrid retrieval** (`travelbot/retriever.py`): the question is parsed for filters (state or city, region such as "south India", place type, significance, "free"). The places that pass the filters are ranked by TF-IDF cosine similarity, with Google rating as a tie-breaker, and as a bigger factor for "best" or "top" questions. If no place satisfies every filter, the least important filters are dropped first and the location is kept, and the answer says what was relaxed.
+3. **Grounded generation** (`travelbot/rag.py`, `travelbot/llm.py`): the top places are passed to an LLM as numbered context, with instructions to answer only from that context and to cite it. The client works with any OpenAI-compatible API. If the LLM call fails or no key is set, the bot returns the retrieved places instead.
+4. **API and UI** (`travelbot/api.py`): FastAPI serves a small chat page at `/`, `POST /chat` and `GET /health`.
 
-- Responds to user queries about travel destinations in India.
-- Provides brief descriptions of popular Indian destinations such as the Taj Mahal, Goa, Kerala, and the Himalayas.
-- Offers a generic response for queries outside the predefined keywords.
+## Retrieval evaluation
 
-## Getting Started
+`python -m eval.eval_retrieval` scores 29 questions. Ground truth comes from the dataset's own fields; for example, "free temples in Karnataka" counts a result as correct if its state is Karnataka, its type is Temple and its entry is free.
 
-Follow these instructions to set up and deploy the India Travel Chatbot:
+| Retriever | Precision@5 | Top result correct |
+|---|---|---|
+| Hybrid (filters + TF-IDF) | 0.98 | 100% |
+| TF-IDF only | 0.61 | 55% |
 
-### Prerequisites
+The questions were written while developing the filter rules, so these numbers are optimistic. They show that the filters matter for this structured data, not how well the bot handles phrasing it hasn't seen. One question ("shopping in Delhi") is skipped because the dataset has no correct answer for it.
 
-- Python 3.x installed on your system.
-- Basic understanding of Flask web framework.
+## Run it
 
-### Installation
+```bash
+git clone https://github.com/LekhanaAL/chatbot.git
+cd chatbot
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
 
-1. Clone the repository to your local machine:
+# Optional: enable LLM answers (any OpenAI-compatible provider)
+export LLM_API_KEY=...                       # or OPENAI_API_KEY
+export LLM_MODEL=gpt-4o-mini                 # default
+# For Google Gemini instead:
+# export LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
+# export LLM_MODEL=<a current Gemini model name>
 
-   ```
-   git clone <repository-url>
-   ```
+uvicorn travelbot.api:app --reload          # open http://localhost:8000
+python -m travelbot.cli "historical forts in Rajasthan"
+pytest -q
+```
 
-2. Navigate to the project directory:
+Example request:
 
-   ```
-   cd india-travel-chatbot
-   ```
+```bash
+curl -X POST localhost:8000/chat -H 'content-type: application/json' \
+     -d '{"message": "free temples in Karnataka", "top_k": 3}'
+```
 
-3. Install Flask using pip:
+The response contains `answer`, `mode` (`llm` or `retrieval-only`), the `filters` read from the question, and the `sources` used.
 
-   ```
-   pip install Flask
-   ```
+## Limitations
 
-### Usage
+- The dataset has 325 places and structured fields only. There are no descriptions, history, opening hours or travel directions, so the bot can't answer those questions and is told not to guess.
+- Filters rely on matching names and a short list of synonyms, so unusual phrasings or misspellings of place names can be missed.
+- Ratings and fees come from the dataset and may be out of date.
 
-1. Run the Flask application:
+## History
 
-   ```
-   python app.py
-   ```
-
-2. The Flask server will start running locally. By default, it listens on port 5000.
-
-3. Send POST requests to `http://localhost:5000/chat` with JSON payload containing user input:
-
-   ```json
-   {
-       "user_input": "Tell me about Goa."
-   }
-   ```
-
-4. The server will respond with JSON containing the chatbot's response:
-
-   ```json
-   {
-       "response": "Goa is known for its beautiful beaches, vibrant nightlife, and Portuguese heritage. It's a popular destination for beach lovers and party-goers."
-   }
-   ```
-
-### Deployment
-
-To deploy the India Travel Chatbot to a public server, follow these steps:
-
-1. Choose a hosting platform such as Heroku, PythonAnywhere, or AWS.
-2. Deploy your Flask application to the chosen platform according to its deployment instructions.
-3. Configure your chatbot service (e.g., Geminie.ai) to send user inputs to the deployed endpoint.
+Version 1 (April 2024) was a keyword-matching Flask bot with some TF-IDF classifier experiments. This version replaces it with the retrieval-augmented design above; the old code is in the git history.
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+MIT, see [LICENSE](LICENSE).
